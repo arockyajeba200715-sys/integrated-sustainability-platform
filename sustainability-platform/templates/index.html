@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sustainability Intelligence Platform</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand-mark">S</div>
+    <div>
+      <h1>Sustainability Intelligence</h1>
+      <p>Carbon Footprint &amp; ESG Management</p>
+    </div>
+    <nav>
+      <a href="#dashboard">Dashboard</a>
+      <a href="#activity">Add Data</a>
+      <a href="#dataset">Upload Dataset</a>
+      <a href="#esg">ESG</a>
+      <a href="{{ url_for('export_csv') }}">Export CSV</a>
+    </nav>
+  </header>
+
+  <main class="container">
+    <section class="welcome">
+      <div>
+        <p class="eyebrow">SUSTAINABILITY OVERVIEW</p>
+        <h2>Measure your impact.<br><span>Make better decisions.</span></h2>
+        <p class="welcome-text">Track activity data, estimate carbon emissions, and review selected ESG indicators in one place.</p>
+      </div>
+      <div class="leaf-art" aria-hidden="true">♻</div>
+    </section>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}
+        {% for category, message in messages %}
+          <div class="flash {{ category }}">{{ message }}</div>
+        {% endfor %}
+      {% endif %}
+    {% endwith %}
+
+    <section id="dashboard">
+      <div class="section-heading">
+        <div><p class="eyebrow">YOUR ORGANIZATION</p><h2>Dashboard</h2></div>
+        <span class="pill">Prototype</span>
+      </div>
+      <div class="metric-grid">
+        <article class="metric-card main-metric">
+          <div class="metric-icon">🌍</div>
+          <p>Total estimated emissions</p>
+          <h3>{{ "%.2f"|format(totals.total) }}</h3>
+          <span>kg CO₂e · all saved records</span>
+        </article>
+        <article class="metric-card">
+          <div class="metric-icon">⚡</div><p>Electricity emissions</p>
+          <h3>{{ "%.2f"|format(totals.electricity) }}</h3><span>kg CO₂e</span>
+        </article>
+        <article class="metric-card">
+          <div class="metric-icon">🚗</div><p>Fuel emissions</p>
+          <h3>{{ "%.2f"|format(totals.fuel) }}</h3><span>kg CO₂e</span>
+        </article>
+        <article class="metric-card">
+          <div class="metric-icon">♻️</div><p>Activity records</p>
+          <h3>{{ totals.record_count }}</h3><span>saved entries</span>
+        </article>
+      </div>
+
+      <div class="chart-grid">
+        <article class="panel">
+          <div class="panel-heading"><div><h3>Emissions by activity</h3><p>Estimated kg CO₂e</p></div></div>
+          <div class="chart-wrap"><canvas id="activityChart"></canvas></div>
+        </article>
+        <article class="panel">
+          <div class="panel-heading"><div><h3>Monthly carbon-footprint trends</h3><p>Compare emissions across reporting months</p></div></div>
+          <label class="chart-filter">Data shown
+            <select id="monthlySource">
+              <option value="real">Manual + CSV data (recommended)</option>
+              <option value="all">Include fictional sample data</option>
+            </select>
+          </label>
+          <div class="chart-wrap"><canvas id="monthlyChart"></canvas></div>
+          <p class="small-note">The default view excludes fictional synthetic sample rows. Monthly totals are sums of the records in each month.</p>
+        </article>
+      </div>
+    </section>
+
+    <section id="activity" class="content-grid">
+      <article class="panel">
+        <div class="panel-heading"><div><p class="eyebrow">MODULE 1 &amp; 2</p><h3>Add activity data</h3><p>Enter quantities for one reporting date.</p></div></div>
+        <form action="{{ url_for('add_activity') }}" method="post" class="data-form">
+          <label>Organization name<input name="organization" required maxlength="100" placeholder="Example: Green Campus"></label>
+          <label>Reporting date<input type="date" name="record_date" value="{{ today }}" required></label>
+          <div class="form-row">
+            <label>Electricity (kWh)<input type="number" name="electricity_kwh" min="0" step="any" value="0" required></label>
+            <label>Fuel (litres)<input type="number" name="fuel_litres" min="0" step="any" value="0" required></label>
+          </div>
+          <label>Waste generated (kg)<input type="number" name="waste_kg" min="0" step="any" value="0" required></label>
+          <button type="submit">Save data &amp; calculate</button>
+        </form>
+      </article>
+
+      <article class="panel">
+        <div class="panel-heading"><div><p class="eyebrow">METHODOLOGY</p><h3>Emission factors</h3><p>Demonstration values used in this prototype.</p></div></div>
+        <div class="factor-list">
+          {% for key, item in factors.items() %}
+          <div class="factor-row"><div><strong>{{ key|title }}</strong><small>per {{ item.activity_unit }}</small></div><strong>{{ item.factor }} <small>{{ item.unit }}</small></strong></div>
+          {% endfor %}
+        </div>
+        <div class="notice"><strong>Important:</strong> These factors are illustrative test values, not verified official factors. Replace them with sourced, suitable factors before drawing real-world conclusions.</div>
+        <div class="formula">Emissions = Activity quantity × Emission factor</div>
+      </article>
+    </section>
+
+    <section id="dataset" class="content-grid">
+      <article class="panel">
+        <div class="panel-heading"><div><p class="eyebrow">BULK DATA IMPORT</p><h3>Upload a CSV dataset</h3><p>Import many activity records without entering each one manually.</p></div></div>
+        <form action="{{ url_for('upload_dataset') }}" method="post" enctype="multipart/form-data" class="data-form">
+          <label>Choose CSV file<input type="file" name="dataset_file" accept=".csv,text/csv" required></label>
+          <button type="submit">Upload dataset &amp; import rows</button>
+        </form>
+        <p class="small-note"><strong>Required CSV headings:</strong> organization, reporting_date, electricity, fuel, waste. Use dates in YYYY-MM-DD format and non-negative numeric quantities. Maximum 5,000 rows per upload.</p>
+        <p class="small-note">Repeated identical rows in CSV imports are skipped. The same imported rows will not be added again on a later upload.</p>
+      </article>
+      <article class="panel">
+        <div class="panel-heading"><div><p class="eyebrow">SAMPLE DATA</p><h3>500 synthetic records</h3><p>Fictional demonstration data loaded automatically on first startup.</p></div></div>
+        <div class="notice"><strong>Data quality note:</strong> The synthetic records are fictional and must not be presented as real measurements. The emissions are calculated using the prototype's illustrative factors.</div>
+        <p class="small-note">To prepare a spreadsheet, use the required headings shown here. Save the spreadsheet as CSV UTF-8 before uploading.</p>
+        <button type="button" class="secondary-button" onclick="downloadTemplate()">Download blank CSV template</button>
+      </article>
+    </section>
+
+    <section id="targets" class="content-grid">
+      <article class="panel">
+        <div class="panel-heading"><div><p class="eyebrow">NEW FEATURE</p><h3>Carbon reduction target</h3><p>Choose a baseline month and set a reduction goal.</p></div></div>
+        <form action="{{ url_for('add_target') }}" method="post" class="data-form">
+          <label>Organization name<input name="target_organization" required maxlength="100" placeholder="Use the same name as your activity records"></label>
+          <label>Baseline month<input type="month" name="baseline_month" required value="{{ today[:7] }}"></label>
+          <label>Target reduction (%)<input type="number" name="target_percent" min="1" max="100" step="1" value="20" required></label>
+          <button type="submit">Save reduction target</button>
+        </form>
+        <p class="small-note">Baseline emissions are calculated from manual and CSV records in the selected month. Progress compares the baseline with the latest later month containing data for the same organization. Synthetic sample data is excluded.</p>
+      </article>
+      <article class="panel">
+        <div class="panel-heading"><div><p class="eyebrow">TARGET TRACKER</p><h3>Reduction progress</h3><p>Targets are saved in your SQLite database.</p></div></div>
+        {% if targets %}
+          {% for t in targets %}
+          <div class="target-item">
+            <div class="target-title"><strong>{{ t.organization }}</strong><span>{{ t.target_percent|round(0)|int }}% target</span></div>
+            <p class="small-note">Baseline: {{ t.baseline_month }} · {{ "%.2f"|format(t.baseline_total) }} kg CO₂e</p>
+            {% if t.current_total is not none %}
+              <p class="small-note">Latest month: {{ t.current_month }} · {{ "%.2f"|format(t.current_total) }} kg CO₂e</p>
+              <div class="progress-track"><div class="progress-fill" style="width: {{ t.progress }}%"></div></div>
+              <p class="small-note">{% if t.reduction is not none %}Change from baseline: {{ "%.1f"|format(t.reduction) }}% · {% endif %}Target progress: {{ "%.1f"|format(t.progress) }}%</p>
+            {% else %}
+              <p class="small-note">{{ t.status }}. Save baseline-month data and at least one later month's data for this organization.</p>
+            {% endif %}
+            <span class="target-status {% if t.status == 'Target achieved' %}achieved{% endif %}">{{ t.status }}</span>
+          </div>
+          {% endfor %}
+        {% else %}
+          <div class="empty-state"><span>◎</span><h4>No reduction targets yet</h4><p>Set a target using the form. The same organization must have activity records for the baseline and a later month.</p></div>
+        {% endif %}
+      </article>
+    </section>
+
+    <section id="esg" class="content-grid">
+      <article class="panel">
+        <div class="panel-heading"><div><p class="eyebrow">MODULE 3</p><h3>ESG performance evaluation</h3><p>Enter three defined indicator scores from 0 to 100.</p></div></div>
+        <form action="{{ url_for('add_esg') }}" method="post" class="data-form">
+          <label>Organization name<input name="esg_organization" required maxlength="100" placeholder="Example: Green Campus"></label>
+          <label>Reporting date<input type="date" name="esg_date" value="{{ today }}" required></label>
+          <label>Environmental score (0–100)<input type="number" name="environmental_score" min="0" max="100" step="any" value="70" required></label>
+          <label>Social score (0–100)<input type="number" name="social_score" min="0" max="100" step="any" value="70" required></label>
+          <label>Governance score (0–100)<input type="number" name="governance_score" min="0" max="100" step="any" value="70" required></label>
+          <button type="submit">Calculate &amp; save ESG score</button>
+        </form>
+        <p class="small-note">Use a documented scoring rubric for each indicator. This simple equal-weight average is a project-defined score, not an official ESG rating.</p>
+      </article>
+
+      <article class="panel esg-panel">
+        <div class="panel-heading"><div><p class="eyebrow">LATEST SAVED RESULT</p><h3>ESG scorecard</h3></div></div>
+        {% if latest_esg %}
+          <div class="score-circle"><span>{{ "%.1f"|format(latest_esg.overall_score) }}</span><small>/100</small></div>
+          <p class="score-caption">Indicative overall ESG score</p>
+          <div class="score-line"><span>Environmental</span><strong>{{ "%.1f"|format(latest_esg.environmental_score) }}</strong></div>
+          <div class="score-line"><span>Social</span><strong>{{ "%.1f"|format(latest_esg.social_score) }}</strong></div>
+          <div class="score-line"><span>Governance</span><strong>{{ "%.1f"|format(latest_esg.governance_score) }}</strong></div>
+          <p class="small-note">Organization: {{ latest_esg.organization }} · Date: {{ latest_esg.record_date }}</p>
+        {% else %}
+          <div class="empty-state"><span>◎</span><h4>No ESG score yet</h4><p>Submit the form to display your first scorecard.</p></div>
+        {% endif %}
+      </article>
+    </section>
+
+    <section class="panel records-panel">
+      <div class="panel-heading"><div><p class="eyebrow">DATABASE</p><h3>Recent activity records</h3></div><a class="text-link" href="{{ url_for('export_csv') }}">Download CSV ↗</a></div>
+      {% if records %}
+      <div class="table-scroll"><table><thead><tr><th>Date</th><th>Organization</th><th>Data source</th><th>Electricity</th><th>Fuel</th><th>Waste</th><th>Total kg CO₂e</th></tr></thead><tbody>
+        {% for r in records %}
+        <tr><td>{{ r.record_date }}</td><td>{{ r.organization }}</td><td>{{ r.record_source|replace("_", " ")|title }}</td><td>{{ "%.2f"|format(r.electricity_kwh) }} kWh</td><td>{{ "%.2f"|format(r.fuel_litres) }} L</td><td>{{ "%.2f"|format(r.waste_kg) }} kg</td><td><strong>{{ "%.2f"|format(r.total_emissions) }}</strong></td></tr>
+        {% endfor %}
+      </tbody></table></div>
+      {% else %}
+      <div class="empty-state"><span>▤</span><h4>No activity data saved</h4><p>Add your first activity record using the form above.</p></div>
+      {% endif %}
+    </section>
+
+    <section class="panel recommendations">
+      <div class="panel-heading"><div><p class="eyebrow">MODULE 5</p><h3>Starter recommendations</h3><p>Simple rule-based suggestions for your prototype.</p></div></div>
+      {% if totals.record_count == 0 %}
+        <p>Add activity data to receive a recommendation based on the results.</p>
+      {% elif totals.electricity >= totals.fuel and totals.electricity >= totals.waste %}
+        <div class="recommendation-item"><span>⚡</span><div><strong>Review electricity consumption</strong><p>Electricity is currently your largest calculated emissions category. Check lighting, cooling, equipment use, and energy-efficiency opportunities.</p></div></div>
+      {% elif totals.fuel >= totals.waste %}
+        <div class="recommendation-item"><span>🚗</span><div><strong>Review fuel consumption</strong><p>Fuel is currently your largest calculated emissions category. Explore efficient travel, maintenance, and trip-planning options.</p></div></div>
+      {% else %}
+        <div class="recommendation-item"><span>♻️</span><div><strong>Review waste management</strong><p>Waste is currently your largest calculated emissions category. Improve waste measurement, reuse, segregation, and recycling practices.</p></div></div>
+      {% endif %}
+    </section>
+    <footer>Student project prototype · Verify emission factors and scoring rules before using real organizational data.</footer>
+  </main>
+
+  <script>
+    function downloadTemplate() {
+      const csv = "organization,reporting_date,electricity,fuel,waste\nCampus A,2026-01-01,1200,100,45\nCampus B,2026-01-01,950,80,30\n";
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "sustainability_upload_template.csv";
+      link.click();
+      URL.revokeObjectURL(url);
+    }
+    const activityData = {{ chart_data|tojson }};
+    const monthlyRealLabels = {{ monthly_real_labels|tojson }};
+    const monthlyRealValues = {{ monthly_real_values|tojson }};
+    const monthlyAllLabels = {{ monthly_all_labels|tojson }};
+    const monthlyAllValues = {{ monthly_all_values|tojson }};
+    const commonOptions = {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { position: "bottom" } }
+    };
+    new Chart(document.getElementById("activityChart"), {
+      type: "doughnut",
+      data: {
+        labels: activityData.labels,
+        datasets: [{
+          data: activityData.values,
+          backgroundColor: ["#27856b", "#e6b75a", "#70a7a0"],
+          borderWidth: 0
+        }]
+      },
+      options: commonOptions
+    });
+    const monthlyChart = new Chart(document.getElementById("monthlyChart"), {
+      type: "line",
+      data: {
+        labels: monthlyRealLabels,
+        datasets: [{
+          label: "kg CO₂e",
+          data: monthlyRealValues,
+          borderColor: "#27856b",
+          backgroundColor: "rgba(39, 133, 107, 0.12)",
+          fill: true,
+          tension: 0.25,
+          pointRadius: 3
+        }]
+      },
+      options: {
+        ...commonOptions,
+        scales: { y: { beginAtZero: true, title: { display: true, text: "kg CO₂e" } } }
+      }
+    });
+    document.getElementById("monthlySource").addEventListener("change", function () {
+      const includeSynthetic = this.value === "all";
+      monthlyChart.data.labels = includeSynthetic ? monthlyAllLabels : monthlyRealLabels;
+      monthlyChart.data.datasets[0].data = includeSynthetic ? monthlyAllValues : monthlyRealValues;
+      monthlyChart.update();
+    });
+  </script>
+</body>
+</html>
